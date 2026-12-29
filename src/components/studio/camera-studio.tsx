@@ -509,7 +509,7 @@ export function CameraStudio() {
           muted
           style={{ filter: "none" }}
           className={cn(
-            "h-full w-full object-cover transition-opacity duration-300",
+            "h-full w-full object-contain bg-black transition-opacity duration-300",
             facing === "user" && "scale-x-[-1]",
             !cameraActive && "opacity-0",
             layout === "teleprompter" && "opacity-25"

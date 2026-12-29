@@ -12,7 +12,7 @@ export const DEFAULT_PREFERENCES: UserPreferencesDTO = {
   hideControlsWhileRecording: false,
   voiceScrollEnabled: false,
   preferredCamera: "user",
-  preferredResolution: "1080p",
+  preferredResolution: "auto",
   preferredFps: 30,
   countdownDuration: 3,
   overlayOpacity: 0.55,

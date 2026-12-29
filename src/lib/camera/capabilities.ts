@@ -75,31 +75,18 @@ export function buildMediaConstraints(params: {
   microphoneDeviceId?: string;
   audioEnabled?: boolean;
 }): MediaStreamConstraints {
-  const spec = RESOLUTION_PRESETS.find((r) => r.id === params.resolution) ?? RESOLUTION_PRESETS[1];
-  const portrait = isPortraitViewport();
-  // On mobile portrait, swap ideal W/H so sensor doesn't crop/upscale softly
-  const isTouchMobile =
-    typeof navigator !== "undefined" &&
-    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
-  const idealWidth = portrait && isTouchMobile ? spec.height : spec.width;
-  const idealHeight = portrait && isTouchMobile ? spec.width : spec.height;
-
+  // Default "auto" mode: open the phone/laptop's standard native 1x camera
+  // with NO forced width/height/aspectRatio/zoom constraints so the sensor never crops or zooms in.
   const videoConstraints: MediaTrackConstraints = {
     facingMode: params.cameraDeviceId ? undefined : { ideal: params.facing },
     deviceId: params.cameraDeviceId ? { exact: params.cameraDeviceId } : undefined,
-    frameRate:
-      params.resolution === "auto"
-        ? undefined
-        : { ideal: params.fps, max: Math.max(params.fps, 60) },
   };
 
   if (params.resolution !== "auto") {
-    videoConstraints.width = { ideal: idealWidth };
-    videoConstraints.height = { ideal: idealHeight };
-  } else {
-    // Request the camera's crispest native Full HD feed when Auto is selected
-    videoConstraints.width = { ideal: isTouchMobile && portrait ? 1080 : 1920 };
-    videoConstraints.height = { ideal: isTouchMobile && portrait ? 1920 : 1080 };
+    const spec = RESOLUTION_PRESETS.find((r) => r.id === params.resolution) ?? RESOLUTION_PRESETS[0];
+    videoConstraints.width = { ideal: spec.width };
+    videoConstraints.height = { ideal: spec.height };
+    videoConstraints.frameRate = { ideal: params.fps };
   }
 
   const audioConstraints: boolean | MediaTrackConstraints =
