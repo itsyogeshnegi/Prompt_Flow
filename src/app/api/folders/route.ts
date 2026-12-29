@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
 
     const userObjectId = new mongoose.Types.ObjectId(session.userId);
     const [folders, counts] = await Promise.all([
-      Folder.find({ userId: userObjectId }).sort({ name: 1 }),
+      Folder.find({ userId: userObjectId }).sort({ name: 1 }).lean(),
       Script.aggregate<{ _id: mongoose.Types.ObjectId; count: number }>([
         { $match: { userId: userObjectId, folderId: { $ne: null } } },
         { $group: { _id: "$folderId", count: { $sum: 1 } } },

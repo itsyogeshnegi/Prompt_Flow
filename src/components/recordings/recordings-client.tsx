@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Camera, Download, Film, HardDrive, Play, Trash2 } from "lucide-react";
@@ -28,10 +29,15 @@ import {
   getExtensionForMimeType,
 } from "@/lib/utils";
 import type { LocalRecordingRecord } from "@/types";
-import {
-  downloadLocalVideoBlob,
-  RecordingPreviewPanel,
-} from "@/components/studio/recording-preview-panel";
+import { downloadLocalVideoBlob } from "@/lib/recorder/mime-types";
+
+const RecordingPreviewPanel = dynamic(
+  () =>
+    import("@/components/studio/recording-preview-panel").then((mod) => ({
+      default: mod.RecordingPreviewPanel,
+    })),
+  { ssr: false }
+);
 
 function RecordingCard({
   rec,

@@ -1,16 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import {
   flushOfflineSyncQueue,
   getPendingSyncCount,
   subscribeOfflineSync,
 } from "@/lib/pwa/offline-sync";
-import {
-  ScriptLimitDialog,
-  type ScriptLimitPayload,
-} from "@/components/scripts/script-limit-dialog";
+import type { ScriptLimitPayload } from "@/components/scripts/script-limit-dialog";
+
+const ScriptLimitDialog = dynamic(
+  () =>
+    import("@/components/scripts/script-limit-dialog").then((mod) => ({
+      default: mod.ScriptLimitDialog,
+    })),
+  { ssr: false }
+);
 
 /**
  * Runs globally across all pages (including /studio and /scripts) so offline script edits

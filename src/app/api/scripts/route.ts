@@ -44,7 +44,11 @@ export async function GET(req: NextRequest) {
       filter.$or = [{ title: regex }, { content: regex }];
     }
 
-    const scripts = await Script.find(filter).sort({ updatedAt: -1 }).limit(limit);
+    const scripts = await Script.find(filter)
+      .select("-richContent")
+      .sort({ updatedAt: -1 })
+      .limit(limit)
+      .lean();
     return ok({ scripts: scripts.map(serializeScript) });
   } catch (err) {
     return handleApiError(err);

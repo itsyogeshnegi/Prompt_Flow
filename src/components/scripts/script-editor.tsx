@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -38,7 +39,15 @@ import {
   saveLocalDraft,
 } from "@/lib/pwa/indexed-db";
 import { saveScriptLocallyForSync } from "@/lib/pwa/offline-sync";
-import { ScriptLimitDialog, type ScriptLimitPayload } from "./script-limit-dialog";
+import type { ScriptLimitPayload } from "./script-limit-dialog";
+
+const ScriptLimitDialog = dynamic(
+  () =>
+    import("./script-limit-dialog").then((mod) => ({
+      default: mod.ScriptLimitDialog,
+    })),
+  { ssr: false }
+);
 import {
   cn,
   countCharacters,

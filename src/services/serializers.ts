@@ -1,24 +1,97 @@
-import type { IFolder } from "@/models/Folder";
-import type { IRecording } from "@/models/Recording";
-import type { IScript } from "@/models/Script";
-import type { IUser } from "@/models/User";
-import type { IUserPreferences } from "@/models/UserPreferences";
+import type { Types } from "mongoose";
 import { DEFAULT_PREFERENCES } from "@/lib/constants";
 import type { FolderDTO, RecordingDTO, ScriptDTO, UserDTO, UserPreferencesDTO } from "@/types";
 
-export function serializeUser(user: IUser, preferences?: IUserPreferences | null): UserDTO {
+type IdLike = string | Types.ObjectId | { toString(): string };
+
+function toIdString(id: IdLike): string {
+  return typeof id === "string" ? id : id.toString();
+}
+
+function toIsoString(d: Date | string | undefined): string {
+  if (!d) return new Date().toISOString();
+  return typeof d === "string" ? d : d.toISOString();
+}
+
+interface UserLike {
+  _id: IdLike;
+  name: string;
+  email: string;
+  avatar?: string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+interface PreferencesLike {
+  theme?: UserPreferencesDTO["theme"];
+  fontSize?: number;
+  scrollSpeed?: number;
+  lineSpacing?: number;
+  textWidth?: number;
+  textAlign?: UserPreferencesDTO["textAlign"];
+  mirrorMode?: boolean;
+  highlightLine?: boolean;
+  hideControlsWhileRecording?: boolean;
+  voiceScrollEnabled?: boolean;
+  preferredCamera?: UserPreferencesDTO["preferredCamera"];
+  preferredResolution?: UserPreferencesDTO["preferredResolution"];
+  preferredFps?: number;
+  countdownDuration?: number;
+  overlayOpacity?: number;
+  overlayPosition?: UserPreferencesDTO["overlayPosition"];
+  defaultLayout?: UserPreferencesDTO["defaultLayout"];
+}
+
+interface FolderLike {
+  _id: IdLike;
+  userId: IdLike;
+  name: string;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+interface ScriptLike {
+  _id: IdLike;
+  userId: IdLike;
+  title: string;
+  content?: string;
+  richContent?: string;
+  folderId?: IdLike | null;
+  isFavourite?: boolean;
+  wordCount?: number;
+  estimatedDuration?: number;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+interface RecordingLike {
+  _id: IdLike;
+  userId: IdLike;
+  scriptId?: IdLike | null;
+  title: string;
+  fileUrl?: string | null;
+  thumbnailUrl?: string | null;
+  mimeType: string;
+  duration?: number;
+  fileSize?: number;
+  width?: number;
+  height?: number;
+  createdAt: Date | string;
+}
+
+export function serializeUser(user: UserLike, preferences?: PreferencesLike | null): UserDTO {
   return {
-    id: user._id.toString(),
+    id: toIdString(user._id),
     name: user.name,
     email: user.email,
     avatar: user.avatar ?? null,
     preferences: preferences ? serializePreferences(preferences) : undefined,
-    createdAt: user.createdAt.toISOString(),
-    updatedAt: user.updatedAt.toISOString(),
+    createdAt: toIsoString(user.createdAt),
+    updatedAt: toIsoString(user.updatedAt),
   };
 }
 
-export function serializePreferences(prefs: IUserPreferences): UserPreferencesDTO {
+export function serializePreferences(prefs: PreferencesLike): UserPreferencesDTO {
   return {
     theme: prefs.theme ?? DEFAULT_PREFERENCES.theme,
     fontSize: prefs.fontSize ?? DEFAULT_PREFERENCES.fontSize,
@@ -42,48 +115,48 @@ export function serializePreferences(prefs: IUserPreferences): UserPreferencesDT
   };
 }
 
-export function serializeFolder(folder: IFolder, scriptCount?: number): FolderDTO {
+export function serializeFolder(folder: FolderLike, scriptCount?: number): FolderDTO {
   return {
-    id: folder._id.toString(),
-    userId: folder.userId.toString(),
+    id: toIdString(folder._id),
+    userId: toIdString(folder.userId),
     name: folder.name,
     scriptCount,
-    createdAt: folder.createdAt.toISOString(),
-    updatedAt: folder.updatedAt.toISOString(),
+    createdAt: toIsoString(folder.createdAt),
+    updatedAt: toIsoString(folder.updatedAt),
   };
 }
 
-export function serializeScript(script: IScript): ScriptDTO {
+export function serializeScript(script: ScriptLike): ScriptDTO {
   return {
-    id: script._id.toString(),
-    userId: script.userId.toString(),
+    id: toIdString(script._id),
+    userId: toIdString(script.userId),
     title: script.title,
-    content: script.content,
+    content: script.content ?? "",
     richContent: script.richContent || undefined,
-    folderId: script.folderId ? script.folderId.toString() : null,
+    folderId: script.folderId ? toIdString(script.folderId) : null,
     isFavourite: Boolean(script.isFavourite),
-    wordCount: script.wordCount,
-    estimatedDuration: script.estimatedDuration,
-    createdAt: script.createdAt.toISOString(),
-    updatedAt: script.updatedAt.toISOString(),
+    wordCount: script.wordCount ?? 0,
+    estimatedDuration: script.estimatedDuration ?? 0,
+    createdAt: toIsoString(script.createdAt),
+    updatedAt: toIsoString(script.updatedAt),
     syncStatus: "synced",
   };
 }
 
-export function serializeRecording(recording: IRecording): RecordingDTO {
+export function serializeRecording(recording: RecordingLike): RecordingDTO {
   return {
-    id: recording._id.toString(),
-    userId: recording.userId.toString(),
-    scriptId: recording.scriptId ? recording.scriptId.toString() : null,
+    id: toIdString(recording._id),
+    userId: toIdString(recording.userId),
+    scriptId: recording.scriptId ? toIdString(recording.scriptId) : null,
     title: recording.title,
     fileUrl: recording.fileUrl ?? null,
     thumbnailUrl: recording.thumbnailUrl ?? null,
     mimeType: recording.mimeType,
-    duration: recording.duration,
-    fileSize: recording.fileSize,
+    duration: recording.duration ?? 0,
+    fileSize: recording.fileSize ?? 0,
     storageType: recording.fileUrl ? "cloud" : "local",
     width: recording.width || undefined,
     height: recording.height || undefined,
-    createdAt: recording.createdAt.toISOString(),
+    createdAt: toIsoString(recording.createdAt),
   };
 }

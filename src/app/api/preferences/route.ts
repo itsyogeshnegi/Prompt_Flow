@@ -15,12 +15,13 @@ export async function GET(req: NextRequest) {
     const session = await requireAuth(req);
     await connectToDatabase();
 
-    let prefs = await UserPreferences.findOne({ userId: session.userId });
+    let prefs = await UserPreferences.findOne({ userId: session.userId }).lean();
     if (!prefs) {
-      prefs = await UserPreferences.create({
+      const created = await UserPreferences.create({
         userId: new mongoose.Types.ObjectId(session.userId),
         ...DEFAULT_PREFERENCES,
       });
+      prefs = created.toObject();
     }
 
     return ok(serializePreferences(prefs));

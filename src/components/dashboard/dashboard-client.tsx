@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Camera,
@@ -17,21 +17,102 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { useScripts } from "@/hooks/use-scripts";
-import { getAllLocalRecordings } from "@/lib/pwa/indexed-db";
+import { useOnlineStatus } from "@/hooks/use-online-status";
+import {
+  getAllLocalRecordings,
+  getAllLocalScripts,
+  putManyLocalScripts,
+} from "@/lib/pwa/indexed-db";
+import { flushOfflineSyncQueue, subscribeOfflineSync } from "@/lib/pwa/offline-sync";
 import { MAX_SCRIPTS_PER_USER } from "@/lib/constants";
 import { formatDuration, formatRelativeDate, formatBytes } from "@/lib/utils";
-import type { LocalRecordingRecord } from "@/types";
+import type { LocalRecordingRecord, ScriptDTO, SyncStatus } from "@/types";
 
 export function DashboardClient({ userName }: { userName?: string }) {
-  const { scripts, loading, syncStatus, isOnline, refresh } = useScripts();
+  const isOnline = useOnlineStatus();
+  const [scripts, setScripts] = useState<ScriptDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("synced");
   const [localRecordings, setLocalRecordings] = useState<LocalRecordingRecord[]>([]);
 
-  useEffect(() => {
-    void getAllLocalRecordings()
-      .then(setLocalRecordings)
-      .catch(() => {});
+  const refresh = useCallback(async () => {
+    // Hydrate instantaneously from IndexedDB
+    try {
+      const [cachedScripts, cachedRecs] = await Promise.all([
+        getAllLocalScripts(),
+        getAllLocalRecordings(),
+      ]);
+      if (cachedScripts.length > 0) setScripts(cachedScripts);
+      setLocalRecordings(cachedRecs);
+    } catch {
+      // ignore IndexedDB read errors
+    }
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setSyncStatus("offline");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      await flushOfflineSyncQueue();
+      // Single-trip lean dashboard request (replaces separate /scripts + /folders calls)
+      const res = await fetch("/api/dashboard", { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.success && Array.isArray(json.data?.scripts)) {
+          const remote: ScriptDTO[] = json.data.scripts.map((s: ScriptDTO) => ({
+            ...s,
+            syncStatus: "synced",
+          }));
+          const localAll = await getAllLocalScripts().catch(() => []);
+          const localPending = localAll.filter(
+            (s) => s.localOnly || s.syncStatus === "pending"
+          );
+          const mergedMap = new Map<string, ScriptDTO>();
+          for (const s of remote) mergedMap.set(s.id, s);
+          for (const p of localPending) {
+            const match = mergedMap.get(p.id);
+            if (!match || new Date(p.updatedAt).getTime() > new Date(match.updatedAt).getTime()) {
+              mergedMap.set(p.id, p);
+            }
+          }
+          const merged = Array.from(mergedMap.values()).sort(
+            (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+          );
+          setScripts(merged);
+          await putManyLocalScripts(merged).catch(() => {});
+          setSyncStatus(localPending.length > 0 ? "pending" : "synced");
+        }
+      }
+    } catch {
+      setSyncStatus("offline");
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (isOnline) {
+        void refresh();
+      } else {
+        setSyncStatus("offline");
+        void refresh();
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, [isOnline, refresh]);
+
+  useEffect(() => {
+    return subscribeOfflineSync((event) => {
+      if (event.type === "synced" && event.syncedCount > 0) {
+        void refresh();
+      } else if (event.type === "pending" && event.count > 0) {
+        setSyncStatus(navigator.onLine ? "pending" : "offline");
+      }
+    });
+  }, [refresh]);
 
   const favouriteScripts = useMemo(
     () => scripts.filter((s) => s.isFavourite).slice(0, 4),

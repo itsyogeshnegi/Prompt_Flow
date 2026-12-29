@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   Camera,
@@ -30,10 +31,17 @@ import {
 import { useScripts } from "@/hooks/use-scripts";
 import { MAX_SCRIPTS_PER_USER } from "@/lib/constants";
 import {
-  ScriptLimitDialog,
   ScriptLimitError,
   type ScriptLimitPayload,
 } from "./script-limit-dialog";
+
+const ScriptLimitDialog = dynamic(
+  () =>
+    import("./script-limit-dialog").then((mod) => ({
+      default: mod.ScriptLimitDialog,
+    })),
+  { ssr: false }
+);
 import { cn, formatDuration, formatRelativeDate } from "@/lib/utils";
 import type { ScriptDTO } from "@/types";
 

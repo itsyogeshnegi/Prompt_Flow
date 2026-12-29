@@ -1,3 +1,27 @@
+import { getExtensionForMimeType } from "@/lib/utils";
+
+export function downloadLocalVideoBlob(blob: Blob, title: string, mimeType: string) {
+  // Always create a fresh object URL per download click so React Strict Mode or prior cleanups
+  // can never revoke it before Chrome/Safari finishes reading the local file.
+  const url = URL.createObjectURL(blob);
+  const ext = getExtensionForMimeType(mimeType);
+  const safeName = (title.trim() || "promptflow-take")
+    .replace(/[^a-zA-Z0-9-_ ]/g, "")
+    .trim()
+    .replace(/\s+/g, "-");
+
+  const a = document.createElement("a");
+  a.style.display = "none";
+  a.href = url;
+  a.download = `${safeName || "promptflow-take"}.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+
+  // Keep blob URL alive long enough for large videos to finish writing to disk
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 export interface MimeTypeSelection {
   mimeType: string;
   extension: string;
@@ -90,15 +114,19 @@ export function createSafeMediaRecorder(
 }
 
 export function getSuggestedBitrate(resolution: string): number {
+  const isMobile =
+    typeof navigator !== "undefined" &&
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+
   switch (resolution) {
     case "4k":
-      return 16_000_000;
+      return isMobile ? 12_000_000 : 14_000_000;
     case "1080p":
-      return 8_000_000;
+      return isMobile ? 6_000_000 : 8_000_000;
     case "720p":
-      return 4_500_000;
+      return isMobile ? 3_500_000 : 4_500_000;
     default:
-      return 6_000_000;
+      return isMobile ? 5_000_000 : 6_000_000;
   }
 }
 

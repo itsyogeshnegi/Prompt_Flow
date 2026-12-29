@@ -1,4 +1,4 @@
-const CACHE_VERSION = "promptflow-v2";
+const CACHE_VERSION = "promptflow-v3";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const OFFLINE_URL = "/offline.html";
 
@@ -47,12 +47,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Static immutable Next.js assets & public icons: cache-first
-  if (
-    url.pathname.startsWith("/_next/static/") ||
-    url.pathname.startsWith("/icons/") ||
-    url.pathname === "/manifest.json"
-  ) {
+  // Static assets: cache-first for hashed Next.js bundles, stale-while-revalidate for icons/manifest
+  if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;
@@ -63,6 +59,24 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         });
+      })
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith("/icons/") || url.pathname === "/manifest.json") {
+    event.respondWith(
+      caches.open(STATIC_CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        const networkPromise = fetch(request)
+          .then((response) => {
+            if (response && response.ok && response.type === "basic") {
+              cache.put(request, response.clone());
+            }
+            return response;
+          })
+          .catch(() => cached);
+        return cached || networkPromise;
       })
     );
     return;

@@ -30,6 +30,7 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { usePreferences } from "@/hooks/use-preferences";
+import { useWakeLock } from "@/hooks/use-wake-lock";
 import { getLocalScript } from "@/lib/pwa/indexed-db";
 import { isSpeechRecognitionSupported } from "@/lib/teleprompter/voice-tracker";
 import { cn, formatDuration } from "@/lib/utils";
@@ -56,6 +57,9 @@ export function StandalonePrompter({ scriptId }: { scriptId: string }) {
     "idle" | "listening" | "unsupported" | "error"
   >("idle");
   const [voiceSupported, setVoiceSupported] = useState(false);
+
+  // Prevent phone screen from sleeping while prompting
+  useWakeLock(isPlaying);
 
   useEffect(() => {
     const t = setTimeout(() => {

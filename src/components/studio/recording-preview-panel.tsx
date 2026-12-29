@@ -7,29 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { formatBytes, formatDuration, getExtensionForMimeType } from "@/lib/utils";
+import { downloadLocalVideoBlob } from "@/lib/recorder/mime-types";
 import type { LocalRecordingRecord } from "@/types";
-
-export function downloadLocalVideoBlob(blob: Blob, title: string, mimeType: string) {
-  // Always create a fresh object URL per download click so React Strict Mode or prior cleanups
-  // can never revoke it before Chrome/Safari finishes reading the local file.
-  const url = URL.createObjectURL(blob);
-  const ext = getExtensionForMimeType(mimeType);
-  const safeName = (title.trim() || "promptflow-take")
-    .replace(/[^a-zA-Z0-9-_ ]/g, "")
-    .trim()
-    .replace(/\s+/g, "-");
-
-  const a = document.createElement("a");
-  a.style.display = "none";
-  a.href = url;
-  a.download = `${safeName || "promptflow-take"}.${ext}`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-
-  // Keep blob URL alive long enough for large videos to finish writing to disk
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
 
 export function RecordingPreviewPanel({
   recording,

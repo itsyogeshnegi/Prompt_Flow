@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -67,7 +68,15 @@ import {
   type TeleprompterSurfaceHandle,
 } from "@/components/teleprompter/teleprompter-surface";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
-import { RecordingPreviewPanel } from "./recording-preview-panel";
+import { useWakeLock } from "@/hooks/use-wake-lock";
+
+const RecordingPreviewPanel = dynamic(
+  () =>
+    import("./recording-preview-panel").then((mod) => ({
+      default: mod.RecordingPreviewPanel,
+    })),
+  { ssr: false }
+);
 
 type RecordState = "idle" | "countdown" | "recording" | "paused";
 
@@ -381,8 +390,8 @@ export function CameraStudio() {
         setIsPromptPlaying(false);
       };
 
-      // Use timeslice on non-iOS browsers; safe single-chunk or 1000ms for smooth capture
-      recorder.start(1000);
+      // Use 2000ms timeslice to reduce chunk callback & GC churn on mobile
+      recorder.start(2000);
       setElapsedSec(0);
       setRecordState("recording");
       setIsPromptPlaying(true);
@@ -464,6 +473,19 @@ export function CameraStudio() {
   };
 
   const isRecording = recordState === "recording" || recordState === "paused";
+  // Keep phone/laptop screen awake while recording or prompting
+  useWakeLock(isRecording || isPromptPlaying);
+
+  // Pause live preview rendering while Review Take modal is open to cool GPU/battery
+  useEffect(() => {
+    const vid = videoPreviewRef.current;
+    if (!vid || !streamRef.current) return;
+    if (previewRecording) {
+      vid.pause();
+    } else if (cameraActive) {
+      void vid.play().catch(() => {});
+    }
+  }, [previewRecording, cameraActive]);
   const overlayPosClass =
     preferences.overlayPosition === "top"
       ? "top-[calc(env(safe-area-inset-top,0px)+3.6rem)] sm:top-16"

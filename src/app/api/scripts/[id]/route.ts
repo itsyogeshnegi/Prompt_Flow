@@ -23,7 +23,7 @@ export async function GET(
     }
 
     await connectToDatabase();
-    const script = await Script.findOne({ _id: id, userId: session.userId });
+    const script = await Script.findOne({ _id: id, userId: session.userId }).lean();
     if (!script) {
       throw new AppError("Script not found.", 404, "NOT_FOUND");
     }

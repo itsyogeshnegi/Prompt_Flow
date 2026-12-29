@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, forwardRef } from "react";
+import {
+  forwardRef,
+  memo,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+} from "react";
 import { cn } from "@/lib/utils";
 import type { TextAlignMode } from "@/types";
 import {
@@ -27,7 +35,10 @@ export interface TeleprompterSurfaceProps {
   mirrorMode: boolean;
   highlightLine: boolean;
   voiceScrollEnabled?: boolean;
-  onVoiceStatusChange?: (status: "idle" | "listening" | "unsupported" | "error", detail?: string) => void;
+  onVoiceStatusChange?: (
+    status: "idle" | "listening" | "unsupported" | "error",
+    detail?: string
+  ) => void;
   onReachEnd?: () => void;
   className?: string;
   overlayMode?: boolean;
@@ -41,328 +52,425 @@ function mapSpeedToPixelsPerSecond(speed: number): number {
   return 10 + Math.pow(clamped / 100, 1.45) * 210;
 }
 
-export const TeleprompterSurface = forwardRef<TeleprompterSurfaceHandle, TeleprompterSurfaceProps>(
-  function TeleprompterSurface(
-    {
-      text,
-      isPlaying,
-      speed,
-      fontSize,
-      lineSpacing,
-      textWidth,
-      textAlign,
-      mirrorMode,
-      highlightLine,
-      voiceScrollEnabled = false,
-      onVoiceStatusChange,
-      onReachEnd,
-      className,
-      overlayMode = false,
-      lightSurface = false,
-      paddingTopClass,
-    },
-    ref
-  ) {
-    const containerRef = useRef<HTMLDivElement | null>(null);
-    const wordRefs = useRef<Array<HTMLSpanElement | null>>([]);
-    const scrollFloatRef = useRef(0);
-    const userInteractingRef = useRef(false);
-    const interactTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const rafRef = useRef<number | null>(null);
-    const lastTsRef = useRef<number | null>(null);
-    const targetVoiceScrollRef = useRef<number | null>(null);
-    const wordIndexRef = useRef(0);
-    const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-    const endedRef = useRef(false);
+/**
+ * Memoized plain-paragraph view used whenever Voice Tracking is disabled.
+ * Cuts DOM node count by ~90% on long scripts compared to per-word <span> elements.
+ */
+const PlainParagraphs = memo(function PlainParagraphs({
+  paragraphs,
+  lightSurface,
+}: {
+  paragraphs: string[];
+  lightSurface: boolean;
+}) {
+  return (
+    <>
+      {paragraphs.map((para, idx) => (
+        <p
+          key={idx}
+          className={cn(
+            "mb-[0.85em] font-medium tracking-[-0.015em]",
+            lightSurface ? "text-zinc-950" : "text-zinc-50"
+          )}
+        >
+          {para}
+        </p>
+      ))}
+    </>
+  );
+});
 
-    // Split text into paragraphs and tokenized words so voice tracking can scroll smoothly to exact words
-    const parsedParagraphs = useMemo(() => {
-      const normalized = (text || "").replace(/\r\n/g, "\n").trim();
-      if (!normalized) return [];
-      const rawParas = normalized.split(/\n{1,}/);
-      let globalWordCounter = 0;
-      return rawParas.map((para) => {
-        const tokens = para.trim().split(/\s+/).filter(Boolean);
-        return tokens.map((token) => ({
+/**
+ * Locked 60fps/120fps GPU-composited teleprompter surface.
+ * Uses translate3d(0, -y, 0) on a promoted layer instead of mutating scrollTop
+ * every animation frame, while preserving responsive touch & mouse-wheel scrubbing.
+ */
+export const TeleprompterSurface = forwardRef<
+  TeleprompterSurfaceHandle,
+  TeleprompterSurfaceProps
+>(function TeleprompterSurface(
+  {
+    text,
+    isPlaying,
+    speed,
+    fontSize,
+    lineSpacing,
+    textWidth,
+    textAlign,
+    mirrorMode,
+    highlightLine,
+    voiceScrollEnabled = false,
+    onVoiceStatusChange,
+    onReachEnd,
+    className,
+    overlayMode = false,
+    lightSurface = false,
+    paddingTopClass,
+  },
+  ref
+) {
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const wordRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const offsetRef = useRef(0);
+  const maxScrollRef = useRef(0);
+  const rafRef = useRef<number | null>(null);
+  const lastTsRef = useRef<number | null>(null);
+  const targetVoiceOffsetRef = useRef<number | null>(null);
+  const wordIndexRef = useRef(0);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const endedRef = useRef(false);
+  const touchStartYRef = useRef<number | null>(null);
+  const touchStartOffsetRef = useRef(0);
+
+  // Split text into clean paragraphs (always cheap)
+  const rawParagraphs = useMemo(() => {
+    const normalized = (text || "").replace(/\r\n/g, "\n").trim();
+    if (!normalized) return [];
+    return normalized
+      .split(/\n{1,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+  }, [text]);
+
+  // Only allocate per-word tokens & spans when Voice Tracking is actually enabled
+  const parsedVoiceParagraphs = useMemo(() => {
+    if (!voiceScrollEnabled) return [];
+    let globalWordCounter = 0;
+    return rawParagraphs.map((para) =>
+      para
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((token) => ({
           raw: token,
           normalized: tokenizeForMatching(token)[0] || "",
           index: globalWordCounter++,
-        }));
-      });
-    }, [text]);
+        }))
+    );
+  }, [rawParagraphs, voiceScrollEnabled]);
 
-    const normalizedWords = useMemo(() => {
-      const flat: string[] = [];
-      for (const para of parsedParagraphs) {
-        for (const w of para) flat.push(w.normalized);
+  const normalizedWords = useMemo(() => {
+    if (!voiceScrollEnabled) return [];
+    const flat: string[] = [];
+    for (const para of parsedVoiceParagraphs) {
+      for (const w of para) flat.push(w.normalized);
+    }
+    return flat;
+  }, [parsedVoiceParagraphs, voiceScrollEnabled]);
+
+  const applyTransform = useCallback((y: number) => {
+    const track = trackRef.current;
+    if (!track) return;
+    track.style.transform = `translate3d(0, ${-y.toFixed(2)}px, 0)`;
+  }, []);
+
+  const recomputeBounds = useCallback(() => {
+    const viewport = viewportRef.current;
+    const track = trackRef.current;
+    if (!viewport || !track) return;
+    maxScrollRef.current = Math.max(0, track.scrollHeight - viewport.clientHeight);
+    if (offsetRef.current > maxScrollRef.current) {
+      offsetRef.current = maxScrollRef.current;
+      applyTransform(offsetRef.current);
+    }
+  }, [applyTransform]);
+
+  useEffect(() => {
+    recomputeBounds();
+    const viewport = viewportRef.current;
+    const track = trackRef.current;
+    if (!viewport || !track || typeof ResizeObserver === "undefined") return;
+
+    const ro = new ResizeObserver(recomputeBounds);
+    ro.observe(viewport);
+    ro.observe(track);
+    return () => ro.disconnect();
+  }, [recomputeBounds, rawParagraphs, fontSize, lineSpacing, textWidth, voiceScrollEnabled]);
+
+  const setOffsetClamped = useCallback(
+    (next: number) => {
+      const clamped = Math.max(0, Math.min(maxScrollRef.current, next));
+      offsetRef.current = clamped;
+      applyTransform(clamped);
+      if (clamped < maxScrollRef.current - 2) {
+        endedRef.current = false;
       }
-      return flat;
-    }, [parsedParagraphs]);
+    },
+    [applyTransform]
+  );
 
-    useImperativeHandle(ref, () => ({
-      restart() {
-        const el = containerRef.current;
-        if (el) {
-          el.scrollTop = 0;
-          scrollFloatRef.current = 0;
-        }
-        wordIndexRef.current = 0;
-        targetVoiceScrollRef.current = null;
-        endedRef.current = false;
-      },
-      scrollBy(delta: number) {
-        const el = containerRef.current;
-        if (!el) return;
-        const next = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + delta));
-        el.scrollTop = next;
-        scrollFloatRef.current = next;
-        endedRef.current = false;
-      },
-      getScrollRatio() {
-        const el = containerRef.current;
-        if (!el || el.scrollHeight <= el.clientHeight) return 0;
-        return Math.min(1, Math.max(0, el.scrollTop / (el.scrollHeight - el.clientHeight)));
-      },
-    }));
+  useImperativeHandle(ref, () => ({
+    restart() {
+      offsetRef.current = 0;
+      applyTransform(0);
+      wordIndexRef.current = 0;
+      targetVoiceOffsetRef.current = null;
+      endedRef.current = false;
+    },
+    scrollBy(delta: number) {
+      targetVoiceOffsetRef.current = null;
+      setOffsetClamped(offsetRef.current + delta);
+    },
+    getScrollRatio() {
+      if (maxScrollRef.current <= 0) return 0;
+      return Math.min(1, Math.max(0, offsetRef.current / maxScrollRef.current));
+    },
+  }));
 
-    // Handle manual scroll pause grace so user always wins touch/wheel scrolling
-    const markUserScroll = useCallback(() => {
-      const el = containerRef.current;
-      if (el) {
-        scrollFloatRef.current = el.scrollTop;
-        targetVoiceScrollRef.current = null;
-        endedRef.current = false;
-      }
-      userInteractingRef.current = true;
-      if (interactTimeoutRef.current) clearTimeout(interactTimeoutRef.current);
-      interactTimeoutRef.current = setTimeout(() => {
-        userInteractingRef.current = false;
-        lastTsRef.current = null;
-      }, 650);
-    }, []);
+  // Direct wheel & touch scrubbing without layout thrashing
+  const handleWheel = useCallback(
+    (e: React.WheelEvent<HTMLDivElement>) => {
+      targetVoiceOffsetRef.current = null;
+      setOffsetClamped(offsetRef.current + e.deltaY);
+    },
+    [setOffsetClamped]
+  );
 
-    // Smooth requestAnimationFrame scrolling loop
-    useEffect(() => {
-      const step = (ts: number) => {
-        const el = containerRef.current;
-        if (el && !userInteractingRef.current) {
-          if (lastTsRef.current === null) lastTsRef.current = ts;
-          const dt = Math.min(0.1, Math.max(0, (ts - lastTsRef.current) / 1000));
-          lastTsRef.current = ts;
+  const handleTouchStart = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    targetVoiceOffsetRef.current = null;
+    touchStartYRef.current = e.touches[0].clientY;
+    touchStartOffsetRef.current = offsetRef.current;
+  }, []);
 
-          const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+  const handleTouchMove = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (touchStartYRef.current === null || e.touches.length !== 1) return;
+      const dy = touchStartYRef.current - e.touches[0].clientY;
+      setOffsetClamped(touchStartOffsetRef.current + dy);
+    },
+    [setOffsetClamped]
+  );
 
-          // Voice tracking interpolation takes gentle precedence when enabled
-          if (voiceScrollEnabled && targetVoiceScrollRef.current !== null) {
-            const target = Math.max(0, Math.min(maxScroll, targetVoiceScrollRef.current));
-            const diff = target - scrollFloatRef.current;
-            if (Math.abs(diff) > 0.6) {
-              scrollFloatRef.current += diff * Math.min(1, dt * 4.5);
-              el.scrollTop = scrollFloatRef.current;
-            }
-          } else if (isPlaying) {
-            const pxPerSec = mapSpeedToPixelsPerSecond(speed);
-            scrollFloatRef.current = Math.min(maxScroll, scrollFloatRef.current + pxPerSec * dt);
-            el.scrollTop = scrollFloatRef.current;
+  const handleTouchEnd = useCallback(() => {
+    touchStartYRef.current = null;
+    lastTsRef.current = null;
+  }, []);
 
-            if (maxScroll > 0 && scrollFloatRef.current >= maxScroll - 1 && !endedRef.current) {
-              endedRef.current = true;
-              onReachEnd?.();
-            }
+  // Locked 60fps/120fps requestAnimationFrame loop driving GPU translate3d
+  useEffect(() => {
+    if (!isPlaying && !voiceScrollEnabled) return;
+
+    const step = (ts: number) => {
+      if (touchStartYRef.current === null) {
+        if (lastTsRef.current === null) lastTsRef.current = ts;
+        const dt = Math.min(0.08, Math.max(0, (ts - lastTsRef.current) / 1000));
+        lastTsRef.current = ts;
+
+        const maxScroll = maxScrollRef.current;
+
+        if (voiceScrollEnabled && targetVoiceOffsetRef.current !== null) {
+          const target = Math.max(0, Math.min(maxScroll, targetVoiceOffsetRef.current));
+          const diff = target - offsetRef.current;
+          if (Math.abs(diff) > 0.4) {
+            offsetRef.current += diff * Math.min(1, dt * 5.0);
+            applyTransform(offsetRef.current);
+          }
+        } else if (isPlaying) {
+          const pxPerSec = mapSpeedToPixelsPerSecond(speed);
+          const next = Math.min(maxScroll, offsetRef.current + pxPerSec * dt);
+          if (next !== offsetRef.current) {
+            offsetRef.current = next;
+            applyTransform(next);
+          }
+          if (maxScroll > 0 && offsetRef.current >= maxScroll - 0.5 && !endedRef.current) {
+            endedRef.current = true;
+            onReachEnd?.();
           }
         }
-        rafRef.current = requestAnimationFrame(step);
-      };
-
-      if (isPlaying || voiceScrollEnabled) {
-        lastTsRef.current = null;
-        if (containerRef.current) {
-          scrollFloatRef.current = containerRef.current.scrollTop;
-        }
-        rafRef.current = requestAnimationFrame(step);
       }
+      rafRef.current = requestAnimationFrame(step);
+    };
 
-      return () => {
-        if (rafRef.current !== null) {
-          cancelAnimationFrame(rafRef.current);
-          rafRef.current = null;
-        }
-      };
-    }, [isPlaying, speed, voiceScrollEnabled, onReachEnd]);
+    lastTsRef.current = null;
+    rafRef.current = requestAnimationFrame(step);
 
-    // Optional Web Speech API voice tracking
-    useEffect(() => {
-      if (!voiceScrollEnabled || !isPlaying) {
-        if (recognitionRef.current) {
-          try {
-            recognitionRef.current.stop();
-          } catch {
-            // ignore
-          }
-          recognitionRef.current = null;
-        }
-        if (voiceScrollEnabled && !isPlaying) {
-          onVoiceStatusChange?.("idle");
-        }
-        return;
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
       }
+    };
+  }, [isPlaying, speed, voiceScrollEnabled, onReachEnd, applyTransform]);
 
-      const Ctor = getSpeechRecognitionConstructor();
-      if (!Ctor) {
-        onVoiceStatusChange?.(
-          "unsupported",
-          "Speech recognition isn't available in this browser. Falling back to speed scrolling."
-        );
-        return;
-      }
-
-      let active = true;
-      const recognition = new Ctor();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = typeof navigator !== "undefined" ? navigator.language || "en-US" : "en-US";
-      recognitionRef.current = recognition;
-
-      recognition.onresult = (event) => {
-        if (!active) return;
-        let transcript = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          transcript += ` ${event.results[i][0]?.transcript || ""}`;
-        }
-        const matchedIdx = findBestScriptWordIndex(
-          normalizedWords,
-          transcript,
-          wordIndexRef.current
-        );
-        if (matchedIdx !== null) {
-          wordIndexRef.current = matchedIdx;
-          const wordEl = wordRefs.current[matchedIdx];
-          const containerEl = containerRef.current;
-          if (wordEl && containerEl) {
-            const containerRect = containerEl.getBoundingClientRect();
-            const wordRect = wordEl.getBoundingClientRect();
-            const focusOffset = overlayMode ? containerRect.height * 0.3 : containerRect.height * 0.34;
-            const desiredScroll = containerEl.scrollTop + (wordRect.top - containerRect.top) - focusOffset;
-            targetVoiceScrollRef.current = Math.max(0, desiredScroll);
-          }
-        }
-      };
-
-      recognition.onerror = (event) => {
-        if (!active) return;
-        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-          onVoiceStatusChange?.(
-            "error",
-            "Microphone speech permission denied. Using standard speed scrolling."
-          );
-        } else if (event.error !== "no-speech" && event.error !== "aborted") {
-          onVoiceStatusChange?.("error", `Voice tracking paused (${event.error}).`);
-        }
-      };
-
-      recognition.onend = () => {
-        if (!active || !isPlaying || !voiceScrollEnabled) return;
+  // Optional Web Speech API voice tracking
+  useEffect(() => {
+    if (!voiceScrollEnabled || !isPlaying) {
+      if (recognitionRef.current) {
         try {
-          recognition.start();
-        } catch {
-          // ignore restart collision
-        }
-      };
-
-      try {
-        recognition.start();
-        onVoiceStatusChange?.("listening");
-      } catch {
-        onVoiceStatusChange?.("error", "Could not start voice tracking. Using speed scrolling.");
-      }
-
-      return () => {
-        active = false;
-        try {
-          recognition.stop();
+          recognitionRef.current.stop();
         } catch {
           // ignore
         }
         recognitionRef.current = null;
-      };
-    }, [voiceScrollEnabled, isPlaying, normalizedWords, onVoiceStatusChange, overlayMode]);
+      }
+      if (voiceScrollEnabled && !isPlaying) {
+        onVoiceStatusChange?.("idle");
+      }
+      return;
+    }
 
-    // Cleanup interaction timer
-    useEffect(() => {
-      return () => {
-        if (interactTimeoutRef.current) clearTimeout(interactTimeoutRef.current);
-      };
-    }, []);
+    const Ctor = getSpeechRecognitionConstructor();
+    if (!Ctor) {
+      onVoiceStatusChange?.(
+        "unsupported",
+        "Speech recognition isn't available in this browser. Falling back to speed scrolling."
+      );
+      return;
+    }
 
-    return (
-      <div className={cn("relative h-full w-full overflow-hidden", className)}>
-        {/* Reading eye-line highlight guide */}
-        {highlightLine && (
-          <div
-            aria-hidden="true"
-            className={cn(
-              "pointer-events-none absolute inset-x-0 z-10 border-y transition-all",
-              overlayMode ? "top-[24%]" : "top-[30%]",
-              lightSurface
-                ? "border-accent/40 bg-accent/[0.07]"
-                : "border-accent/40 bg-accent/[0.09]"
-            )}
-            style={{ height: `${Math.round(fontSize * lineSpacing * 1.15)}px` }}
-          >
-            <div className="absolute left-0 top-0 bottom-0 w-1 bg-accent/80" />
-          </div>
-        )}
+    let active = true;
+    const recognition = new Ctor();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = typeof navigator !== "undefined" ? navigator.language || "en-US" : "en-US";
+    recognitionRef.current = recognition;
 
-        {/* Scrollable text track */}
+    recognition.onresult = (event) => {
+      if (!active) return;
+      let transcript = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        transcript += ` ${event.results[i][0]?.transcript || ""}`;
+      }
+      const matchedIdx = findBestScriptWordIndex(
+        normalizedWords,
+        transcript,
+        wordIndexRef.current
+      );
+      if (matchedIdx !== null) {
+        wordIndexRef.current = matchedIdx;
+        const wordEl = wordRefs.current[matchedIdx];
+        const viewportEl = viewportRef.current;
+        if (wordEl && viewportEl) {
+          const focusOffset = overlayMode
+            ? viewportEl.clientHeight * 0.3
+            : viewportEl.clientHeight * 0.34;
+          targetVoiceOffsetRef.current = Math.max(0, wordEl.offsetTop - focusOffset);
+        }
+      }
+    };
+
+    recognition.onerror = (event) => {
+      if (!active) return;
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        onVoiceStatusChange?.(
+          "error",
+          "Microphone speech permission denied. Using standard speed scrolling."
+        );
+      } else if (event.error !== "no-speech" && event.error !== "aborted") {
+        onVoiceStatusChange?.("error", `Voice tracking paused (${event.error}).`);
+      }
+    };
+
+    recognition.onend = () => {
+      if (!active || !isPlaying || !voiceScrollEnabled) return;
+      try {
+        recognition.start();
+      } catch {
+        // ignore restart collision
+      }
+    };
+
+    try {
+      recognition.start();
+      onVoiceStatusChange?.("listening");
+    } catch {
+      onVoiceStatusChange?.("error", "Could not start voice tracking. Using speed scrolling.");
+    }
+
+    return () => {
+      active = false;
+      try {
+        recognition.stop();
+      } catch {
+        // ignore
+      }
+      recognitionRef.current = null;
+    };
+  }, [voiceScrollEnabled, isPlaying, normalizedWords, onVoiceStatusChange, overlayMode]);
+
+  return (
+    <div
+      ref={viewportRef}
+      onWheel={handleWheel}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
+      className={cn(
+        "relative h-full w-full overflow-hidden touch-none select-none",
+        className
+      )}
+    >
+      {/* Reading eye-line highlight guide */}
+      {highlightLine && (
         <div
-          ref={containerRef}
-          onWheel={markUserScroll}
-          onTouchStart={markUserScroll}
-          onTouchMove={markUserScroll}
+          aria-hidden="true"
           className={cn(
-            "h-full w-full overflow-y-auto overscroll-contain px-5 sm:px-10 no-scrollbar",
-            paddingTopClass ?? (overlayMode ? "pt-[18%] pb-[65%]" : "pt-[30vh] pb-[65vh]")
+            "pointer-events-none absolute inset-x-0 z-10 border-y transition-all",
+            overlayMode ? "top-[24%]" : "top-[30%]",
+            lightSurface
+              ? "border-accent/40 bg-accent/[0.07]"
+              : "border-accent/40 bg-accent/[0.09]"
           )}
-          style={{ WebkitOverflowScrolling: "touch" }}
+          style={{ height: `${Math.round(fontSize * lineSpacing * 1.15)}px` }}
         >
-          <div
-            className={cn("mx-auto transition-[max-width]", mirrorMode && "teleprompter-mirror")}
-            style={{
-              maxWidth: `${textWidth}%`,
-              fontSize: `${fontSize}px`,
-              lineHeight: lineSpacing,
-              textAlign,
-            }}
-          >
-            {parsedParagraphs.length === 0 ? (
-              <p className={cn("opacity-60", lightSurface ? "text-zinc-600" : "text-zinc-400")}>
-                Add script text to start prompting…
+          <div className="absolute left-0 top-0 bottom-0 w-1 bg-accent/80" />
+        </div>
+      )}
+
+      {/* GPU-promoted translate3d track */}
+      <div
+        ref={trackRef}
+        className={cn(
+          "relative w-full px-5 sm:px-10",
+          paddingTopClass ?? (overlayMode ? "pt-[18%] pb-[65%]" : "pt-[30vh] pb-[65vh]")
+        )}
+        style={{
+          transform: "translate3d(0, 0, 0)",
+          willChange: isPlaying || voiceScrollEnabled ? "transform" : "auto",
+          contain: "layout style",
+        }}
+      >
+        <div
+          className={cn("mx-auto transition-[max-width]", mirrorMode && "teleprompter-mirror")}
+          style={{
+            maxWidth: `${textWidth}%`,
+            fontSize: `${fontSize}px`,
+            lineHeight: lineSpacing,
+            textAlign,
+          }}
+        >
+          {rawParagraphs.length === 0 ? (
+            <p className={cn("opacity-60", lightSurface ? "text-zinc-600" : "text-zinc-400")}>
+              Add script text to start prompting…
+            </p>
+          ) : voiceScrollEnabled ? (
+            parsedVoiceParagraphs.map((para, pIdx) => (
+              <p
+                key={pIdx}
+                className={cn(
+                  "mb-[0.85em] font-medium tracking-[-0.015em]",
+                  lightSurface ? "text-zinc-950" : "text-zinc-50"
+                )}
+              >
+                {para.map((word) => (
+                  <span
+                    key={word.index}
+                    ref={(el) => {
+                      wordRefs.current[word.index] = el;
+                    }}
+                  >
+                    {word.raw}{" "}
+                  </span>
+                ))}
               </p>
-            ) : (
-              parsedParagraphs.map((para, pIdx) => (
-                <p
-                  key={pIdx}
-                  className={cn(
-                    "mb-[0.85em] font-medium tracking-[-0.015em]",
-                    lightSurface ? "text-zinc-950" : "text-zinc-50"
-                  )}
-                >
-                  {para.map((word) => (
-                    <span
-                      key={word.index}
-                      ref={(el) => {
-                        wordRefs.current[word.index] = el;
-                      }}
-                    >
-                      {word.raw}{" "}
-                    </span>
-                  ))}
-                </p>
-              ))
-            )}
-          </div>
+            ))
+          ) : (
+            <PlainParagraphs paragraphs={rawParagraphs} lightSurface={lightSurface} />
+          )}
         </div>
       </div>
-    );
-  }
-);
+    </div>
+  );
+});
