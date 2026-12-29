@@ -1,0 +1,20 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="512" height="512" rx="116" fill="#050507"/>
+  <!-- Top tilted clapperboard bar -->
+  <g transform="rotate(-11.5 256 176)">
+    <clipPath id="clapperClip">
+      <rect x="116" y="128" width="268" height="44" rx="16"/>
+    </clipPath>
+    <rect x="116" y="128" width="268" height="44" rx="16" fill="#FFFFFF"/>
+    <g clip-path="url(#clapperClip)">
+      <polygon points="184,116 218,116 196,184 162,184" fill="#09090B"/>
+      <polygon points="274,116 308,116 286,184 252,184" fill="#09090B"/>
+    </g>
+  </g>
+  <!-- Bottom board outline -->
+  <rect x="128" y="216" width="256" height="178" rx="34" fill="#050507" stroke="#FFFFFF" stroke-width="26"/>
+  <!-- Script lines -->
+  <rect x="172" y="258" width="166" height="20" rx="10" fill="#FFFFFF"/>
+  <rect x="172" y="295" width="144" height="20" rx="10" fill="#FFFFFF"/>
+  <rect x="172" y="332" width="118" height="20" rx="10" fill="#7C3AED"/>
+</svg>
