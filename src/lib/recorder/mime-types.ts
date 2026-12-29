@@ -28,25 +28,18 @@ export interface MimeTypeSelection {
   label: string;
 }
 
-const IOS_CANDIDATE_TYPES: MimeTypeSelection[] = [
-  // iOS Safari & Chrome / Edge MP4 (best native playback on iPhone Photos/Files)
+const CANDIDATE_MP4_FIRST: MimeTypeSelection[] = [
+  // Hardware-accelerated H.264 MP4 writes proper duration headers natively and plays in
+  // EVERY gallery app (iOS Photos, Android Gallery, Windows Media Player, CapCut, Instagram).
   { mimeType: 'video/mp4;codecs="avc1.640028,mp4a.40.2"', extension: "mp4", label: "MP4 (H.264 High/AAC)" },
   { mimeType: 'video/mp4;codecs="avc1.4D4028,mp4a.40.2"', extension: "mp4", label: "MP4 (H.264 Main/AAC)" },
   { mimeType: 'video/mp4;codecs="avc1.42E01E,mp4a.40.2"', extension: "mp4", label: "MP4 (H.264/AAC)" },
   { mimeType: "video/mp4", extension: "mp4", label: "MP4" },
-  { mimeType: "video/webm;codecs=vp9,opus", extension: "webm", label: "WebM (VP9/Opus)" },
-  { mimeType: "video/webm;codecs=vp8,opus", extension: "webm", label: "WebM (VP8/Opus)" },
-  { mimeType: "video/webm", extension: "webm", label: "WebM" },
-];
-
-const DESKTOP_ANDROID_CANDIDATE_TYPES: MimeTypeSelection[] = [
-  // Desktop Chrome/Edge/Firefox & Android: WebM VP9/VP8 records much sharper & plays natively inline
+  // Reliable fallback with automatic EBML duration header repair via fixWebmDuration()
   { mimeType: "video/webm;codecs=vp9,opus", extension: "webm", label: "WebM (VP9/Opus)" },
   { mimeType: "video/webm;codecs=vp8,opus", extension: "webm", label: "WebM (VP8/Opus)" },
   { mimeType: "video/webm;codecs=h264,opus", extension: "webm", label: "WebM (H.264/Opus)" },
   { mimeType: "video/webm", extension: "webm", label: "WebM" },
-  { mimeType: 'video/mp4;codecs="avc1.640028,mp4a.40.2"', extension: "mp4", label: "MP4 (H.264 High/AAC)" },
-  { mimeType: "video/mp4", extension: "mp4", label: "MP4" },
 ];
 
 export function isMediaRecorderSupported(): boolean {
@@ -57,8 +50,7 @@ export function detectSupportedMimeTypes(): MimeTypeSelection[] {
   if (!isMediaRecorderSupported()) return [];
   const canCheck = typeof window.MediaRecorder.isTypeSupported === "function";
   if (!canCheck) return [];
-  const list = isIOSDevice() ? IOS_CANDIDATE_TYPES : DESKTOP_ANDROID_CANDIDATE_TYPES;
-  return list.filter((item) => {
+  return CANDIDATE_MP4_FIRST.filter((item) => {
     try {
       return window.MediaRecorder.isTypeSupported(item.mimeType);
     } catch {

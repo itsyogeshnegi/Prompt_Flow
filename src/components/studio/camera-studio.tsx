@@ -50,6 +50,7 @@ import {
   getSuggestedBitrate,
   isMediaRecorderSupported,
 } from "@/lib/recorder/mime-types";
+import { fixWebmDuration } from "@/lib/recorder/fix-webm-duration";
 import {
   deleteLocalRecording,
   getAllLocalScripts,
@@ -92,6 +93,8 @@ export function CameraStudio() {
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const prompterRef = useRef<TeleprompterSurfaceHandle | null>(null);
+  const activeMsRef = useRef(0);
+  const segmentStartRef = useRef<number | null>(null);
 
   const [scripts, setScripts] = useState<ScriptDTO[]>([]);
   const [selectedScriptId, setSelectedScriptId] = useState<string>(initialScriptId);
@@ -357,18 +360,33 @@ export function CameraStudio() {
         }
       };
 
-      const startTimestamp = Date.now();
       recorder.onstop = async () => {
-        const finalMime = recorder.mimeType || mimeType || "video/mp4";
-        const blob = new Blob(chunksRef.current, { type: finalMime });
+        // Compute exact active recording time (excluding paused intervals)
+        if (segmentStartRef.current !== null) {
+          activeMsRef.current += Math.max(0, Date.now() - segmentStartRef.current);
+          segmentStartRef.current = null;
+        }
+        const totalMs = Math.max(activeMsRef.current, 1000);
+        activeMsRef.current = 0;
+
+        const rawMime = recorder.mimeType || mimeType || "video/mp4";
+        const baseMime = rawMime.split(";")[0].trim().toLowerCase() || "video/mp4";
+
+        const rawChunks = chunksRef.current;
         chunksRef.current = [];
+        let blob = new Blob(rawChunks, { type: baseMime });
 
         if (blob.size === 0) {
-          toast.error("Recording was empty. Please try again.");
+          toast.error("Recording was empty (0 bytes). Please try again.");
           return;
         }
 
-        const durationSec = Math.max(1, Math.round((Date.now() - startTimestamp) / 1000));
+        // Repair missing EBML Duration header on WebM files so players show exact duration instead of 0:00
+        if (baseMime.includes("webm")) {
+          blob = await fixWebmDuration(blob, totalMs);
+        }
+
+        const durationSec = Math.max(1, Math.round(totalMs / 1000));
         const thumb = await generateVideoThumbnail(blob).catch(() => null);
         const timestampLabel = new Date().toLocaleTimeString([], {
           hour: "2-digit",
@@ -382,7 +400,7 @@ export function CameraStudio() {
           title: `${scriptTitle} (${timestampLabel})`,
           blob,
           thumbnailBlob: thumb,
-          mimeType: finalMime,
+          mimeType: baseMime,
           duration: durationSec,
           fileSize: blob.size,
           width: actualSpec?.w,
@@ -390,19 +408,29 @@ export function CameraStudio() {
           createdAt: new Date().toISOString(),
         };
 
-        await saveLocalRecording(recRecord);
+        try {
+          await saveLocalRecording(recRecord);
+          toast.success(`Recording saved locally (${formatDuration(durationSec)}).`);
+        } catch {
+          toast.warning(
+            "Browser storage is full/restricted — tap Download now to save this video to your device."
+          );
+        }
+        // Always open preview so the user can watch & download even if IndexedDB failed
         setPreviewRecording(recRecord);
-        toast.success("Recording saved locally to your device.");
       };
 
       recorder.onerror = () => {
+        segmentStartRef.current = null;
         toast.error("Recording encountered an error.");
         setRecordState("idle");
         setIsPromptPlaying(false);
       };
 
-      // Use 2000ms timeslice to reduce chunk callback & GC churn on mobile
-      recorder.start(2000);
+      activeMsRef.current = 0;
+      segmentStartRef.current = Date.now();
+      // Use 1000ms timeslice for regular keyframes & reliable chunks on Android/Desktop/iOS
+      recorder.start(1000);
       setElapsedSec(0);
       setRecordState("recording");
       setIsPromptPlaying(true);
@@ -461,10 +489,15 @@ export function CameraStudio() {
     const rec = recorderRef.current;
     if (!rec) return;
     if (rec.state === "recording" && typeof rec.pause === "function") {
+      if (segmentStartRef.current !== null) {
+        activeMsRef.current += Math.max(0, Date.now() - segmentStartRef.current);
+        segmentStartRef.current = null;
+      }
       rec.pause();
       setRecordState("paused");
       setIsPromptPlaying(false);
     } else if (rec.state === "paused" && typeof rec.resume === "function") {
+      segmentStartRef.current = Date.now();
       rec.resume();
       setRecordState("recording");
       setIsPromptPlaying(true);
