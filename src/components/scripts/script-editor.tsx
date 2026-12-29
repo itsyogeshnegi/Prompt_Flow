@@ -446,7 +446,7 @@ export function ScriptEditor({ scriptId }: { scriptId?: string }) {
   }
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col px-4 py-5 sm:px-6 sm:py-7">
+    <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col px-4 py-5 sm:px-6 sm:py-7">
       {/* Top Toolbar */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -576,7 +576,7 @@ export function ScriptEditor({ scriptId }: { scriptId?: string }) {
       )}
 
       {/* Editor Surface */}
-      <div className="rounded-2xl border border-border bg-surface p-4 sm:p-8">
+      <div className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-border bg-surface p-4 sm:p-8">
         <Input
           value={title}
           onChange={(e) => {

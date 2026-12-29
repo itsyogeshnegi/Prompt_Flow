@@ -69,7 +69,7 @@ export function AppShell({
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-background text-foreground flex">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-60 md:shrink-0 md:flex-col border-r border-border bg-surface/60 sticky top-0 h-screen">
         <div className="flex h-16 items-center justify-between border-b border-border px-4">
@@ -202,7 +202,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 pb-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] md:pb-8">
+        <main className="w-full min-w-0 flex-1 overflow-x-clip pb-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] md:pb-8">
           {children}
         </main>
 

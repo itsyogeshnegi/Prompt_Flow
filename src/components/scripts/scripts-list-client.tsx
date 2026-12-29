@@ -131,7 +131,7 @@ export function ScriptsListClient() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-6 px-4 py-5 sm:px-6 sm:py-8">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -282,11 +282,11 @@ export function ScriptsListClient() {
           </Button>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((script) => (
             <div
               key={script.id}
-              className="flex flex-col rounded-xl border border-border bg-surface p-5 transition-colors hover:border-border-strong"
+              className="flex min-w-0 max-w-full flex-col overflow-hidden rounded-xl border border-border bg-surface p-4 sm:p-5 transition-colors hover:border-border-strong"
             >
               <div className="flex items-start justify-between gap-2">
                 <Link href={`/scripts/${script.id}`} className="min-w-0 flex-1 group">

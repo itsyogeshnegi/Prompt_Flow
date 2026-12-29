@@ -58,7 +58,7 @@ function RecordingCard({
   }, [rec.thumbnailBlob]);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-border-strong">
+    <div className="min-w-0 max-w-full overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-border-strong">
       <button
         type="button"
         onClick={onOpen}
@@ -178,7 +178,7 @@ export function RecordingsClient() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Recordings</h1>

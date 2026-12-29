@@ -65,7 +65,7 @@ export function DashboardClient({ userName }: { userName?: string }) {
   const greetingName = userName?.split(" ")[0] || "Creator";
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-6 px-4 py-5 sm:px-6 sm:py-8">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -175,19 +175,19 @@ export function DashboardClient({ userName }: { userName?: string }) {
       </div>
 
       {/* Main Grid */}
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid min-w-0 gap-5 lg:grid-cols-3">
         {/* Recent Scripts */}
-        <Card className="lg:col-span-2">
-          <CardHeader className="flex flex-row items-center justify-between pb-3">
-            <CardTitle>Recent Scripts</CardTitle>
-            <Button variant="ghost" size="sm" asChild>
+        <Card className="min-w-0 lg:col-span-2">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+            <CardTitle className="min-w-0 truncate">Recent Scripts</CardTitle>
+            <Button variant="ghost" size="sm" asChild className="shrink-0">
               <Link href="/scripts">
                 View all
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </Button>
           </CardHeader>
-          <CardContent>
+          <CardContent className="min-w-0">
             {loading && scripts.length === 0 ? (
               <div className="space-y-2.5 py-2">
                 {[1, 2, 3].map((i) => (
@@ -198,7 +198,7 @@ export function DashboardClient({ userName }: { userName?: string }) {
                 ))}
               </div>
             ) : recentScripts.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border py-10 text-center">
+              <div className="rounded-xl border border-dashed border-border py-10 text-center px-4">
                 <FileText className="mx-auto h-8 w-8 text-muted-foreground" />
                 <p className="mt-3 text-sm font-medium">No scripts yet</p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -216,25 +216,28 @@ export function DashboardClient({ userName }: { userName?: string }) {
                 {recentScripts.map((script) => (
                   <div
                     key={script.id}
-                    className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                    className="flex min-w-0 items-center justify-between gap-2.5 py-3 first:pt-1 last:pb-1"
                   >
-                    <Link href={`/scripts/${script.id}`} className="min-w-0 flex-1 group">
-                      <div className="flex items-center gap-2">
-                        <p className="truncate text-sm font-medium text-foreground group-hover:text-accent transition-colors">
+                    <Link
+                      href={`/scripts/${script.id}`}
+                      className="min-w-0 flex-1 overflow-hidden group"
+                    >
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <p className="min-w-0 truncate text-sm font-medium text-foreground group-hover:text-accent transition-colors">
                           {script.title}
                         </p>
                         {script.isFavourite && (
                           <Star className="h-3.5 w-3.5 shrink-0 fill-warning text-warning" />
                         )}
                       </div>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
                         {script.wordCount} words · {formatDuration(script.estimatedDuration)} read ·{" "}
                         {formatRelativeDate(script.updatedAt)}
                       </p>
                     </Link>
                     <div className="flex shrink-0 items-center gap-1.5">
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href={`/studio?scriptId=${script.id}`}>
+                      <Button variant="outline" size="sm" asChild className="h-8 px-2.5 sm:px-3">
+                        <Link href={`/studio?scriptId=${script.id}`} aria-label="Record script">
                           <Camera className="h-3.5 w-3.5" />
                           <span className="hidden sm:inline">Record</span>
                         </Link>
@@ -248,14 +251,14 @@ export function DashboardClient({ userName }: { userName?: string }) {
         </Card>
 
         {/* Favourites */}
-        <Card>
+        <Card className="min-w-0">
           <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2">
-              <Star className="h-4 w-4 text-warning" />
-              Favourite Scripts
+            <CardTitle className="flex min-w-0 items-center gap-2">
+              <Star className="h-4 w-4 shrink-0 text-warning" />
+              <span className="truncate">Favourite Scripts</span>
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="min-w-0">
             {favouriteScripts.length === 0 ? (
               <p className="py-6 text-center text-xs text-muted-foreground">
                 Star scripts you record often to keep them pinned here.
@@ -266,10 +269,10 @@ export function DashboardClient({ userName }: { userName?: string }) {
                   <Link
                     key={script.id}
                     href={`/scripts/${script.id}/prompt`}
-                    className="block rounded-lg border border-border bg-surface-secondary/40 p-3 transition-colors hover:border-border-strong"
+                    className="block min-w-0 overflow-hidden rounded-lg border border-border bg-surface-secondary/40 p-3 transition-colors hover:border-border-strong"
                   >
                     <p className="truncate text-sm font-medium">{script.title}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
                       {formatDuration(script.estimatedDuration)} est. · Open teleprompter
                     </p>
                   </Link>
@@ -281,19 +284,19 @@ export function DashboardClient({ userName }: { userName?: string }) {
       </div>
 
       {/* Recent Recordings */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between pb-3">
-          <CardTitle>Recent Recordings</CardTitle>
-          <Button variant="ghost" size="sm" asChild>
+      <Card className="min-w-0">
+        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+          <CardTitle className="min-w-0 truncate">Recent Recordings</CardTitle>
+          <Button variant="ghost" size="sm" asChild className="shrink-0">
             <Link href="/recordings">
               View all
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </Button>
         </CardHeader>
-        <CardContent>
+        <CardContent className="min-w-0">
           {combinedRecordings.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border py-8 text-center">
+            <div className="rounded-xl border border-dashed border-border py-8 text-center px-4">
               <Film className="mx-auto h-7 w-7 text-muted-foreground" />
               <p className="mt-2.5 text-sm font-medium">No recordings yet</p>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -309,18 +312,20 @@ export function DashboardClient({ userName }: { userName?: string }) {
                 <Link
                   key={rec.id}
                   href={`/recordings?id=${rec.id}`}
-                  className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1 group"
+                  className="flex min-w-0 items-center justify-between gap-3 py-3 first:pt-1 last:pb-1 group"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1 overflow-hidden">
                     <p className="truncate text-sm font-medium group-hover:text-accent transition-colors">
                       {rec.title}
                     </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
                       {formatDuration(rec.duration)} · {formatBytes(rec.fileSize)} ·{" "}
                       {formatRelativeDate(rec.createdAt)}
                     </p>
                   </div>
-                  <Badge variant="secondary">Local</Badge>
+                  <Badge variant="secondary" className="shrink-0">
+                    Local
+                  </Badge>
                 </Link>
               ))}
             </div>

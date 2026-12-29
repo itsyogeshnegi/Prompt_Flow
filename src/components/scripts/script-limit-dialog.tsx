@@ -138,6 +138,7 @@ export function ScriptLimitDialog({
           <Button
             type="button"
             variant="destructive"
+            className="w-full sm:w-auto whitespace-normal h-auto min-h-10 py-2"
             disabled={busy || !selectedScript}
             onClick={() => {
               if (selectedScript) {
@@ -147,12 +148,13 @@ export function ScriptLimitDialog({
             }}
           >
             {busy ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
             ) : (
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-4 w-4 shrink-0" />
             )}
-            Delete &ldquo;{selectedScript?.title.slice(0, 22) || "Selected"}
-            {selectedScript && selectedScript.title.length > 22 ? "…" : ""}&rdquo; &amp; Save
+            <span className="truncate">
+              Delete Selected &amp; Save New
+            </span>
           </Button>
         </DialogFooter>
       </DialogContent>
