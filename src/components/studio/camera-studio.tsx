@@ -40,6 +40,7 @@ import {
   getCameraErrorMessage,
   isMediaDevicesSupported,
   listMediaDevices,
+  optimizeCameraTrack,
   RESOLUTION_PRESETS,
   type DeviceOption,
 } from "@/lib/camera/capabilities";
@@ -242,6 +243,9 @@ export function CameraStudio() {
           }
         }
 
+        // Apply native 1x zoom, continuous autofocus/exposure, and disable software resize
+        await optimizeCameraTrack(stream);
+
         streamRef.current = stream;
 
         if (videoPreviewRef.current) {
@@ -334,8 +338,15 @@ export function CameraStudio() {
 
     try {
       chunksRef.current = [];
+      const videoTrack = stream.getVideoTracks()[0];
+      const trackSettings = videoTrack?.getSettings ? videoTrack.getSettings() : {};
       const { recorder, mimeType } = createSafeMediaRecorder(stream, {
-        videoBitsPerSecond: getSuggestedBitrate(preferences.preferredResolution),
+        videoBitsPerSecond: getSuggestedBitrate(
+          preferences.preferredResolution,
+          trackSettings.width ?? actualSpec?.w,
+          trackSettings.height ?? actualSpec?.h
+        ),
+        audioBitsPerSecond: 128_000,
       });
       setMimeLabel(mimeType);
       recorderRef.current = recorder;
@@ -1123,10 +1134,15 @@ export function CameraStudio() {
               />
             </div>
 
-            {mimeLabel && (
-              <p className="border-t border-zinc-800 pt-2.5 text-[11px] font-mono text-zinc-400">
-                Format: {mimeLabel}
-              </p>
+            {(actualSpec || mimeLabel) && (
+              <div className="space-y-1 border-t border-zinc-800 pt-2.5 text-[11px] font-mono text-zinc-400">
+                {actualSpec && (
+                  <p>
+                    Camera: {actualSpec.w}×{actualSpec.h} · {actualSpec.fps}fps
+                  </p>
+                )}
+                {mimeLabel && <p>Format: {mimeLabel}</p>}
+              </div>
             )}
           </div>
         </div>

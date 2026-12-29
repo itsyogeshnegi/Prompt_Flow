@@ -91,7 +91,11 @@ export function pickBestMimeType(): MimeTypeSelection | null {
 
 export function createSafeMediaRecorder(
   stream: MediaStream,
-  options?: { preferredMimeType?: string; videoBitsPerSecond?: number }
+  options?: {
+    preferredMimeType?: string;
+    videoBitsPerSecond?: number;
+    audioBitsPerSecond?: number;
+  }
 ): { recorder: MediaRecorder; mimeType: string } {
   if (!isMediaRecorderSupported()) {
     throw new Error("MediaRecorder is not supported in this browser.");
@@ -107,26 +111,46 @@ export function createSafeMediaRecorder(
   if (options?.videoBitsPerSecond) {
     recorderOptions.videoBitsPerSecond = options.videoBitsPerSecond;
   }
+  recorderOptions.audioBitsPerSecond = options?.audioBitsPerSecond ?? 128_000;
 
   const recorder = new MediaRecorder(stream, recorderOptions);
   const effectiveMime = recorder.mimeType || chosenMime || "video/mp4";
   return { recorder, mimeType: effectiveMime };
 }
 
-export function getSuggestedBitrate(resolution: string): number {
+/**
+ * Computes crisp video encoding bitrate from the ACTUAL captured track dimensions
+ * (prevents soft/muddy output when resolution is "auto" and the sensor captures 1080p+).
+ */
+export function getSuggestedBitrate(
+  resolution: string,
+  actualWidth?: number,
+  actualHeight?: number
+): number {
   const isMobile =
     typeof navigator !== "undefined" &&
     /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
 
+  const maxDim = Math.max(actualWidth || 0, actualHeight || 0);
+  if (maxDim >= 3000) {
+    return isMobile ? 16_000_000 : 20_000_000;
+  }
+  if (maxDim >= 1800) {
+    return isMobile ? 10_000_000 : 12_000_000;
+  }
+  if (maxDim >= 1200) {
+    return isMobile ? 6_000_000 : 7_500_000;
+  }
+
   switch (resolution) {
     case "4k":
-      return isMobile ? 12_000_000 : 14_000_000;
+      return isMobile ? 16_000_000 : 20_000_000;
     case "1080p":
-      return isMobile ? 6_000_000 : 8_000_000;
+      return isMobile ? 10_000_000 : 12_000_000;
     case "720p":
-      return isMobile ? 3_500_000 : 4_500_000;
+      return isMobile ? 6_000_000 : 7_500_000;
     default:
-      return isMobile ? 5_000_000 : 6_000_000;
+      return isMobile ? 8_000_000 : 10_000_000;
   }
 }
 

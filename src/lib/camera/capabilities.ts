@@ -75,15 +75,20 @@ export function buildMediaConstraints(params: {
   microphoneDeviceId?: string;
   audioEnabled?: boolean;
 }): MediaStreamConstraints {
-  // Default "auto" mode: open the phone/laptop's standard native 1x camera
-  // with NO forced width/height/aspectRatio/zoom constraints so the sensor never crops or zooms in.
+  // Request sharp native HD without forcing a mismatched portrait aspect ratio
+  // (forcing 9:16 on a landscape sensor causes Android drivers to digitally zoom/crop).
   const videoConstraints: MediaTrackConstraints = {
     facingMode: params.cameraDeviceId ? undefined : { ideal: params.facing },
     deviceId: params.cameraDeviceId ? { exact: params.cameraDeviceId } : undefined,
   };
 
-  if (params.resolution !== "auto") {
-    const spec = RESOLUTION_PRESETS.find((r) => r.id === params.resolution) ?? RESOLUTION_PRESETS[0];
+  if (params.resolution === "auto") {
+    // Request crisp Full HD (1920x1080) or highest native sensor size — avoids Chrome's 640x480 default!
+    videoConstraints.width = { ideal: 1920 };
+    videoConstraints.height = { ideal: 1080 };
+    videoConstraints.frameRate = { ideal: 30 };
+  } else {
+    const spec = RESOLUTION_PRESETS.find((r) => r.id === params.resolution) ?? RESOLUTION_PRESETS[1];
     videoConstraints.width = { ideal: spec.width };
     videoConstraints.height = { ideal: spec.height };
     videoConstraints.frameRate = { ideal: params.fps };
@@ -97,12 +102,61 @@ export function buildMediaConstraints(params: {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
+          sampleRate: 48000,
+          channelCount: 1,
         };
 
   return {
     video: videoConstraints,
     audio: audioConstraints,
   };
+}
+
+/**
+ * Optimizes an acquired camera track in-place without zooming or cropping:
+ * - Disables software crop/downscale where supported (resizeMode: "none")
+ * - Ensures zoom stays at native 1.0x when exposed by the camera driver
+ * - Enables continuous autofocus, auto-exposure, and auto white-balance where supported
+ */
+export async function optimizeCameraTrack(stream: MediaStream): Promise<void> {
+  const videoTrack = stream.getVideoTracks()[0];
+  if (!videoTrack || typeof videoTrack.getCapabilities !== "function") return;
+
+  try {
+    const caps = videoTrack.getCapabilities() as MediaTrackCapabilities & {
+      focusMode?: string[];
+      exposureMode?: string[];
+      whiteBalanceMode?: string[];
+      resizeMode?: string[];
+      zoom?: { min: number; max: number };
+    };
+
+    const advanced: Record<string, unknown> = {};
+
+    if (caps.resizeMode?.includes("none")) {
+      advanced.resizeMode = "none";
+    }
+    if (caps.focusMode?.includes("continuous")) {
+      advanced.focusMode = "continuous";
+    }
+    if (caps.exposureMode?.includes("continuous")) {
+      advanced.exposureMode = "continuous";
+    }
+    if (caps.whiteBalanceMode?.includes("continuous")) {
+      advanced.whiteBalanceMode = "continuous";
+    }
+    if (caps.zoom && caps.zoom.min <= 1 && caps.zoom.max >= 1) {
+      advanced.zoom = 1;
+    }
+
+    if (Object.keys(advanced).length > 0) {
+      await videoTrack.applyConstraints({
+        advanced: [advanced as MediaTrackConstraintSet],
+      });
+    }
+  } catch {
+    // Some browsers/drivers ignore advanced constraints — fail silently without interrupting preview
+  }
 }
 
 export function extractTrackCapabilities(stream: MediaStream): {
