@@ -29,8 +29,10 @@ export interface MimeTypeSelection {
 }
 
 const CANDIDATE_MP4_FIRST: MimeTypeSelection[] = [
-  // Hardware-accelerated H.264 MP4 writes proper duration headers natively and plays in
-  // EVERY gallery app (iOS Photos, Android Gallery, Windows Media Player, CapCut, Instagram).
+  // Hardware-accelerated H.264 High Profile MP4 preserves maximum facial/lens clarity
+  // and plays natively across Android Gallery, iOS Photos, CapCut, WhatsApp, and Instagram.
+  { mimeType: 'video/mp4;codecs="avc1.640033,mp4a.40.2"', extension: "mp4", label: "MP4 (H.264 High L5.1/AAC)" },
+  { mimeType: 'video/mp4;codecs="avc1.64002A,mp4a.40.2"', extension: "mp4", label: "MP4 (H.264 High L4.2/AAC)" },
   { mimeType: 'video/mp4;codecs="avc1.640028,mp4a.40.2"', extension: "mp4", label: "MP4 (H.264 High/AAC)" },
   { mimeType: 'video/mp4;codecs="avc1.4D4028,mp4a.40.2"', extension: "mp4", label: "MP4 (H.264 Main/AAC)" },
   { mimeType: 'video/mp4;codecs="avc1.42E01E,mp4a.40.2"', extension: "mp4", label: "MP4 (H.264/AAC)" },
@@ -125,24 +127,24 @@ export function getSuggestedBitrate(
 
   const maxDim = Math.max(actualWidth || 0, actualHeight || 0);
   if (maxDim >= 3000) {
-    return isMobile ? 16_000_000 : 20_000_000;
+    return isMobile ? 20_000_000 : 24_000_000;
   }
   if (maxDim >= 1800) {
-    return isMobile ? 10_000_000 : 12_000_000;
+    return isMobile ? 14_000_000 : 16_000_000;
   }
   if (maxDim >= 1200) {
-    return isMobile ? 6_000_000 : 7_500_000;
+    return isMobile ? 8_000_000 : 10_000_000;
   }
 
   switch (resolution) {
     case "4k":
-      return isMobile ? 16_000_000 : 20_000_000;
+      return isMobile ? 20_000_000 : 24_000_000;
     case "1080p":
-      return isMobile ? 10_000_000 : 12_000_000;
+      return isMobile ? 14_000_000 : 16_000_000;
     case "720p":
-      return isMobile ? 6_000_000 : 7_500_000;
-    default:
       return isMobile ? 8_000_000 : 10_000_000;
+    default:
+      return isMobile ? 12_000_000 : 14_000_000;
   }
 }
 

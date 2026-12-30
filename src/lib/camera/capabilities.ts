@@ -83,10 +83,11 @@ export function buildMediaConstraints(params: {
   };
 
   if (params.resolution === "auto") {
-    // Request crisp Full HD (1920x1080) or highest native sensor size — avoids Chrome's 640x480 default!
+    // Request crisp native Full HD at 30fps (avoids Chrome's 640x480 default AND
+    // prevents 60fps from cutting shutter time in half and adding indoor grain on selfie cams).
     videoConstraints.width = { ideal: 1920 };
     videoConstraints.height = { ideal: 1080 };
-    videoConstraints.frameRate = { ideal: 30 };
+    videoConstraints.frameRate = { ideal: 30, max: 30 };
   } else {
     const spec = RESOLUTION_PRESETS.find((r) => r.id === params.resolution) ?? RESOLUTION_PRESETS[1];
     videoConstraints.width = { ideal: spec.width };
@@ -120,7 +121,18 @@ export function buildMediaConstraints(params: {
  */
 export async function optimizeCameraTrack(stream: MediaStream): Promise<void> {
   const videoTrack = stream.getVideoTracks()[0];
-  if (!videoTrack || typeof videoTrack.getCapabilities !== "function") return;
+  if (!videoTrack) return;
+
+  // Hint the hardware video encoder to preserve crisp facial/edge detail instead of aggressive smoothing
+  try {
+    if ("contentHint" in videoTrack) {
+      videoTrack.contentHint = "detail";
+    }
+  } catch {
+    // ignore unsupported contentHint
+  }
+
+  if (typeof videoTrack.getCapabilities !== "function") return;
 
   try {
     const caps = videoTrack.getCapabilities() as MediaTrackCapabilities & {
@@ -129,6 +141,7 @@ export async function optimizeCameraTrack(stream: MediaStream): Promise<void> {
       whiteBalanceMode?: string[];
       resizeMode?: string[];
       zoom?: { min: number; max: number };
+      sharpness?: { min: number; max: number };
     };
 
     const advanced: Record<string, unknown> = {};
@@ -153,6 +166,23 @@ export async function optimizeCameraTrack(stream: MediaStream): Promise<void> {
       await videoTrack.applyConstraints({
         advanced: [advanced as MediaTrackConstraintSet],
       });
+    }
+
+    // If the front sensor delivered a soft resolution (< 720p) while capable of >= 1080p,
+    // upgrade cleanly using the sensor's native landscape/portrait orientation (no crop/zoom).
+    const settings = videoTrack.getSettings ? videoTrack.getSettings() : {};
+    const curMax = Math.max(settings.width ?? 0, settings.height ?? 0);
+    const capMaxW = caps.width?.max ?? 0;
+    const capMaxH = caps.height?.max ?? 0;
+    if (curMax > 0 && curMax < 1200 && Math.max(capMaxW, capMaxH) >= 1280) {
+      const targetW = Math.min(capMaxW, 1920);
+      const targetH = Math.min(capMaxH, 1080);
+      await videoTrack
+        .applyConstraints({
+          width: { ideal: targetW },
+          height: { ideal: targetH },
+        })
+        .catch(() => {});
     }
   } catch {
     // Some browsers/drivers ignore advanced constraints — fail silently without interrupting preview

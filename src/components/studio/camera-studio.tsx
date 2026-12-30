@@ -51,6 +51,7 @@ import {
   isMediaRecorderSupported,
 } from "@/lib/recorder/mime-types";
 import { fixWebmDuration } from "@/lib/recorder/fix-webm-duration";
+import { fixMp4DurationAndRemux } from "@/lib/recorder/fix-mp4-duration";
 import {
   deleteLocalRecording,
   getAllLocalScripts,
@@ -349,7 +350,7 @@ export function CameraStudio() {
           trackSettings.width ?? actualSpec?.w,
           trackSettings.height ?? actualSpec?.h
         ),
-        audioBitsPerSecond: 128_000,
+        audioBitsPerSecond: 192_000,
       });
       setMimeLabel(mimeType);
       recorderRef.current = recorder;
@@ -381,9 +382,11 @@ export function CameraStudio() {
           return;
         }
 
-        // Repair missing EBML Duration header on WebM files so players show exact duration instead of 0:00
+        // Repair container headers so Android Gallery, iOS Photos, and WhatsApp read the FULL duration
         if (baseMime.includes("webm")) {
           blob = await fixWebmDuration(blob, totalMs);
+        } else if (baseMime.includes("mp4")) {
+          blob = await fixMp4DurationAndRemux(blob, totalMs);
         }
 
         const durationSec = Math.max(1, Math.round(totalMs / 1000));
