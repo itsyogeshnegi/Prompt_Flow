@@ -429,8 +429,11 @@ export function CameraStudio() {
 
       activeMsRef.current = 0;
       segmentStartRef.current = Date.now();
-      // Use 1000ms timeslice for regular keyframes & reliable chunks on Android/Desktop/iOS
-      recorder.start(1000);
+      // IMPORTANT: Call start() WITHOUT a timeslice argument!
+      // Passing start(1000) causes Android Chrome's MP4 MediaRecorder to emit 1-second
+      // fragmented MP4 chunks (moof+mdat); Android Gallery apps then play ONLY the first
+      // 1-second fragment even though the full file size is saved on disk.
+      recorder.start();
       setElapsedSec(0);
       setRecordState("recording");
       setIsPromptPlaying(true);
@@ -473,6 +476,10 @@ export function CameraStudio() {
 
   const handleStopRecord = useCallback(() => {
     const rec = recorderRef.current;
+    if (segmentStartRef.current !== null) {
+      activeMsRef.current += Math.max(0, Date.now() - segmentStartRef.current);
+      segmentStartRef.current = null;
+    }
     if (rec && rec.state !== "inactive") {
       try {
         rec.stop();
